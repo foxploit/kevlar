@@ -6,7 +6,7 @@
 | Publisher and URL | NIST NVD (https://nvd.nist.gov); CISA KEV (https://www.cisa.gov/known-exploited-vulnerabilities-catalog); FIRST EPSS (https://www.first.org/epss) |
 | Licence (exact name and link) | NVD: public domain per NIST (https://nvd.nist.gov/developers/start-here), with a not-endorsed-by-NVD notice required; CISA KEV: U.S. Government Works (https://www.usa.gov/government-works); FIRST EPSS: free to use, attribution requested (https://www.first.org/epss/) |
 | Download date and version or last update | |
-| Grain: what is one row? | |
+| Grain: what is one row? | One CVE (one vulnerability identifier) |
 | Period covered | |
 | Size: rows × columns, MB | |
 | Key columns: dates, dimensions, measures, candidate target | |
