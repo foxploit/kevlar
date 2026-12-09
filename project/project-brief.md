@@ -1,9 +1,9 @@
 ## 1. Dataset
 
-| Field | Your answer |
+| Field | Answer |
 |---|---|
-| Name | |
-| Publisher and URL | |
+| Name | Kevlar dataset: CVE + CISA KEV + EPSS |
+| Publisher and URL | NIST NVD (https://nvd.nist.gov); CISA KEV (https://www.cisa.gov/known-exploited-vulnerabilities-catalog); FIRST EPSS (https://www.first.org/epss) |
 | Licence (exact name and link) | |
 | Download date and version or last update | |
 | Grain: what is one row? | |
