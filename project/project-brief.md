@@ -17,7 +17,7 @@ Quality issues measured on the downloaded data:
 
 - **Extreme class imbalance:** 1,821 CVEs (0.41% of NVD) are in KEV. In the modelling window there are 645 positives out of 208,073 CVEs (0.31%, about 1 in 323).
 - **KEV starts in November 2021:** older CVEs cannot be labelled positive by construction, so the window starts on 2021-11-03.
-- **KEV before NVD:** 248 KEV CVEs (13.6%) were added before their NVD publication date (down to -291 days). In the window, 219 of the 645 positives were already in KEV at publication; they are labelled positive and treated as a separate case in the modelling notebook.
+- **KEV before NVD:** 248 KEV CVEs (13.6%) were added before their NVD publication date (down to -291 days). In the window, 219 of the 645 positives were already in KEV at publication; they are labelled positive, and K1 is reported both with all 645 positives and with the 426 that enter KEV after publication (see 2.4), because the lead already knows the first group from KEV.
 - **Rejected CVEs:** 19,509 (4.4%) are excluded.
 - **Missing values:** 1.5% of non-rejected CVEs have no CVSS score and 2.4% no CWE. 26,128 CVEs are not analysed yet (Received, Awaiting Analysis, Undergoing Analysis) and 69,752 (15.7%) are "Deferred".
 - **Mixed CVSS versions:** V3.1 58.8%, V2 17.0%, V4.0 12.6%, V3.0 10.2%. Scores are not directly comparable across versions.
@@ -51,7 +51,7 @@ Alternatives to a data solution, measured on the modelling window: patching by C
 
 ### 2.3 Hypotheses
 
-Evaluation metric for H1 and H4: **pooled recall@20**, the share of the CVEs that enter KEV within 90 days that appear among the 20 highest-ranked CVEs of their publication week, counted over all weeks of the test period together (a single week has only about 2.6 positives). Hypotheses are listed by priority: H1 decides whether a model is needed at all, H3 and H2 decide what the lead looks at, and H4 decides how often the model must be maintained.
+Evaluation metric for H1 and H4: **pooled recall@20**, the share of the CVEs that enter KEV within 90 days that appear among the 20 highest-ranked CVEs of their publication week, counted over all weeks of the test period together (a single week has only about 2.6 positives). It is reported twice: over all positives and over those that enter KEV after publication, because the lead already knows from KEV the ones that were listed at publication (see 2.4). Hypotheses are listed by priority: H1 decides whether a model is needed at all, H3 and H2 decide what the lead looks at, and H4 decides how often the model must be maintained.
 
 | | |
 |---|---|
@@ -95,13 +95,13 @@ All KPIs are computed on the test period (the last year of the modelling window)
 
 | KPI | Definition and formula | Grain | Compared by | Target |
 |---|---|---|---|---|
-| **K1 Pooled recall@20** (H1) | Positives inside the weekly top 20, divided by all positives of the test period. | Test period, all weeks pooled | Ranking (CVSS, model) and test year; bootstrap interval over weeks | Above the CVSS ranking; figure fixed once the baseline is measured |
+| **K1 Pooled recall@20** (H1) | Positives inside the weekly top 20, divided by all positives of the test period. Reported twice: **K1a** over all positives, and **K1b** over the positives that enter KEV after publication, with the CVEs already in KEV at publication removed from the weekly lists | Test period, all weeks pooled | Ranking (CVSS, model) and test year; bootstrap interval over weeks | K1b decides H1: above the CVSS ranking; figure fixed once the baseline is measured |
 | **K2 Patching load at 80% recall** (H1) | Smallest share of CVEs that must be flagged as urgent, ranking by score, to catch 80% of the positives. | Test period | Ranking (CVSS, model) | Well below the CVSS ranking. For scale, 20 CVEs a week is about 2% of the CVEs published |
 | **K3 Precision@20** | Positives inside the weekly top 20, divided by 20 times the number of weeks; false alarms per list are 20 minus the hits. | Weekly list, pooled | Ranking (CVSS, model) | Above the CVSS ranking. Ceiling of about 13%, because there are only about 2.6 positives a week |
 | **K4 PR-AUC** | Area under the precision-recall curve (average precision) over all CVEs of the period. | CVE | Model and test year | Above the CVSS ranking; chance level is the positive rate, 0.31% |
 | **K5 Yearly stability** (H4) | (Pooled recall@20 in cross-validation − pooled recall@20 in the next year) / pooled recall@20 in cross-validation. | Test year | Test year | Below 20% |
 
-K1 and K3 pull in opposite directions through the list size: a longer list raises recall and lowers precision, and K2 shows the extreme case where almost nothing is missed. The lead's real constraint is the 20-CVE capacity, so K1 is the main KPI, K3 shows what it costs in wasted effort, K2 translates the gap to the CVSS ordering into extra patching work, and K4 allows comparing models without choosing a list size. Numeric targets are set in the modelling notebook, once the CVSS baseline has been measured on the test period.
+K1 and K3 pull in opposite directions through the list size: a longer list raises recall and lowers precision, and K2 shows the extreme case where almost nothing is missed. The lead's real constraint is the 20-CVE capacity, so K1 is the main KPI, K3 shows what it costs in wasted effort, K2 translates the gap to the CVSS ordering into extra patching work, and K4 allows comparing models without choosing a list size. The 219 positives that were already in KEV at publication count only in K1a; K2 to K5 use the same CVEs as K1b, because the lead already knows those 219 from KEV and a model is not needed to find them. Numeric targets are set in the modelling notebook, once the CVSS baseline has been measured on the test period.
 
 ## 3. Solution design
 
@@ -173,7 +173,7 @@ Each row places the brief at the highest level it reaches and points to the evid
 | Solution and architecture | Merit | Solution type chosen against alternatives (3.1). Inputs, logic and outputs are concrete; all layers, refresh, ownership, storage, format changes and four risks with mitigations are stated (3.2) | Distinction asks for the design to be justified against alternatives layer by layer and for privacy, legal and ethical implications. Licences and the absence of personal data are stated (1, 2.2), but the choices of dashboard and storage are not compared with alternatives |
 | Communication | Merit | Structured document with a dataset card, an architecture diagram, sources cited in APA and the NVD notice. The text is written for a stakeholder without a data background, and every number comes from the measured data of section 1 | One page a manager could act on is missing: the brief does not have a short executive summary at the top |
 
-**Open points carried to the modelling notebook:** the prediction moment, the use of EPSS (dated snapshots or excluded), the extraction of vendor and product from the NVD configurations, and how K1 treats the 219 positives that were already in KEV at publication.
+**Open points carried to the modelling notebook:** the prediction moment, the use of EPSS (dated snapshots or excluded), and the extraction of vendor and product from the NVD configurations.
 
 ## 5. References
 
