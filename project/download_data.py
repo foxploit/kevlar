@@ -5,12 +5,14 @@ Run each source ONCE, from the repository root:
 
     python project/download_data.py kev
     python project/download_data.py epss
-    python project/download_data.py nvd              # slow without API key (~15-20 min)
+    python project/download_data.py nvd              # slow without API key (~35 min)
     python project/download_data.py nvd --max-pages 2  # quick test
 
 Everything lands in project/data/raw/ (ignored by git) and project/data/raw/manifest.json
 records date, URL, size, hash and version of each source.
-NVD is resumable: if it is interrupted, run the same command again.
+NVD is resumable: if it is interrupted, run the same command again. Running it when
+every page is already on disk only rebuilds the manifest entry (keeping the original
+download date).
 
 Standard library only, so it needs no extra packages.
 """
@@ -87,9 +89,13 @@ def write_atomic(path: Path, data: bytes) -> None:
     tmp.replace(path)
 
 
+def read_manifest() -> dict:
+    return json.loads(MANIFEST.read_text()) if MANIFEST.exists() else {}
+
+
 def update_manifest(key: str, info: dict) -> None:
     RAW.mkdir(parents=True, exist_ok=True)
-    manifest = json.loads(MANIFEST.read_text()) if MANIFEST.exists() else {}
+    manifest = read_manifest()
     manifest[key] = info
     MANIFEST.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
 
@@ -195,28 +201,30 @@ def download_nvd(max_pages: int | None) -> None:
         path = nvd_page_path(start)
         size += path.stat().st_size
         stored += len(json.loads(gzip.decompress(path.read_bytes()))["vulnerabilities"])
+
+    # Nothing downloaded now: keep the real download date of the earlier run.
+    previous = read_manifest().get("nvd", {})
+    keep_date = not todo and previous.get("downloaded_at")
     info = {
         "url": NVD_URL,
-        "downloaded_at": now_utc(),
+        "downloaded_at": keep_date or now_utc(),
         "api_timestamp_first_page": page0.get("timestamp"),
         "format": page0.get("format"),
         "version": page0.get("version"),
         "total_results_announced": total,
         "cves_stored": stored,
+        "extra_vs_announced": stored - total,
         "pages": len(starts),
         "page_size": NVD_PAGE_SIZE,
         "bytes_on_disk": size,
-        "complete": stored == total,
+        # NVD publishes CVEs while we paginate, so the last page can hold more than announced.
+        "complete": stored >= total,
         "api_key_used": False,
     }
     update_manifest("nvd", info)
-    print(f"  OK: {stored}/{total} CVEs, {size / 1e6:.0f} MB gzipped, complete={info['complete']}")
-    if stored != total:
-        print(
-            "  Note: if it is not a --max-pages test, the count can differ slightly because "
-            "NVD adds CVEs while paginating; rerun to fill gaps.",
-            file=sys.stderr,
-        )
+    print(f"  OK: {stored}/{total} CVEs ({stored - total:+d}), {size / 1e6:.0f} MB gzipped, complete={info['complete']}")
+    if stored < total and not max_pages:
+        print("  Note: fewer CVEs than announced; rerun this command to refill missing pages.", file=sys.stderr)
 
 
 # ---------------------------------------------------------------- main
