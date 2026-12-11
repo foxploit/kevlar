@@ -31,7 +31,23 @@ Quality issues measured on the downloaded data:
 
 ### 2.1 Organisation, department and stakeholder
 
+- **Organisation:** a mid-size services company in Spain (about 500 employees) with a mixed infrastructure of Windows and Linux servers, workstations and network equipment. It has a security team of six people. The company is fictional but plausible; its software inventory is simulated (see 2.2).
+- **Department:** the vulnerability management team, two people inside the security team. They decide which newly published vulnerabilities are patched urgently and which wait for the normal patching cycle.
+- **Stakeholder:** the vulnerability management lead. They review the list every Monday morning and can change the urgent patching queue for that week. They cannot change the patching capacity of the infrastructure teams.
+
 ### 2.2 Decision to support
+
+With this, the vulnerability management lead will decide **which newly published CVEs enter the urgent patching queue each week**.
+
+Constraints:
+
+- **Capacity:** the team can push about 20 urgent CVEs per week for the company's software. This figure is an assumption of this project, not a measured one; it sets the list size *k* used to evaluate the model.
+- **No real inventory:** the company's software is not available. The model is trained on the whole catalogue and the list is filtered at deployment with a configuration file of vendors and products.
+- **Information at decision time:** only what is known when the CVE is published can be used (see the leakage issues in section 1).
+- **Delayed labels:** whether a CVE enters KEV within 90 days is only known 90 days later, so recent CVEs cannot be evaluated yet.
+- **Impact of errors:** a missed exploited CVE leaves systems exposed, and a false alarm wastes scarce patching capacity. The list supports the decision and does not replace the analyst's judgement. The data are public vulnerability records and contain no personal data.
+
+Alternatives to a data solution, measured on the modelling window: patching by CVSS >= 9 flags 12.2% of CVEs and catches 40.9% of the exploited ones; patching by CVSS >= 7 catches 88.1% but flags 49.9% of all CVEs, far above the team's capacity. Patching everything is not possible. Manual triage of vendor advisories is the other option, but it does not scale to about 25,000 new CVEs a year.
 
 ### 2.3 Hypotheses
 
@@ -46,3 +62,9 @@ Quality issues measured on the downloaded data:
 ## 4. Self-check
 
 ## 5. References
+
+- National Institute of Standards and Technology. (2026). *National Vulnerability Database, CVE API 2.0* [Data set]. https://nvd.nist.gov/developers/vulnerabilities
+- Cybersecurity and Infrastructure Security Agency. (2026). *Known Exploited Vulnerabilities Catalog* [Data set]. https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+- Forum of Incident Response and Security Teams. (2026). *Exploit Prediction Scoring System (EPSS)* [Data set]. https://www.first.org/epss/
+
+This product uses data from the NVD API but is not endorsed or certified by the NVD.
