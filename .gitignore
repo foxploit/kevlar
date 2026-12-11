@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Raw data (downloaded by project/download_data.py)
+project/data/raw/
