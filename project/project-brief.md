@@ -117,6 +117,28 @@ A plain dashboard would show the data but would not rank the CVEs, which is the 
 
 ### 3.2 Architecture
 
+The path from the open data to the lead's screen has six layers. The stack configuration file enters at the engine, where the list is filtered to the company's software.
+
+```mermaid
+flowchart LR
+    A[Source<br/>NVD API, KEV JSON, EPSS CSV] --> B[Ingestion<br/>download script, full and weekly incremental]
+    B --> C[Cleaning & quality<br/>kevlar package, consistency check]
+    C --> D[Data model<br/>parquet, one row per CVE + CVE-product table]
+    CFG[Stack configuration<br/>vendors and products] --> E
+    D --> E[Analytics / engine<br/>scikit-learn pipeline + CVSS reference]
+    E --> F[Dashboard<br/>static HTML with plotly: top 20 + K1-K5]
+    F --> G((Vulnerability management lead<br/>Monday decision))
+```
+
+| Layer | What it does in your project | Tool | Refresh |
+|---|---|---|---|
+| Source | Publishes the CVE records (NVD), the exploited catalogue (KEV) and the exploitation scores (EPSS); dated EPSS snapshots are used if they exist | NVD CVE API 2.0, KEV JSON, EPSS CSV | NVD and EPSS daily, KEV when CISA adds entries |
+| Ingestion | Downloads the three sources, resumable, and writes a manifest with date, version and hash; full download for the history, incremental (CVEs modified since the last run) for the weekly refresh | `download_data.py`, `manifest.json` | History once; weekly, on Monday |
+| Cleaning & quality | Excludes rejected CVEs, unifies CVSS versions, derives the target and the features; stops the run if the consistency check fails | `kevlar` package (importable, also used by the saved model), `check_data.py` | At every ingestion |
+| Data model | One row per CVE with dates, dimensions, measures and target; a bridge table CVE-vendor-product from the NVD configurations | Parquet, pandas | At every cleaning |
+| Analytics / engine | Scores each CVE with the model, filters by the stack configuration, ranks, and computes the CVSS-only ranking and the KPIs K1 to K5 | scikit-learn pipeline in `project/model.joblib`, weekly batch script | Weekly; model retrained as H4 decides |
+| Dashboard | Shows the top 20 list and the KPIs of both rankings in one page the lead opens on Monday | Static HTML generated with plotly | Weekly, after the engine |
+
 ## 4. Self-check
 
 ## 5. References
