@@ -1,3 +1,10 @@
+## Executive summary
+
+- **Decision:** which newly published CVEs enter the urgent patching queue each week; the team can take about 20 (an assumption).
+- **Problem:** only 0.31% of CVEs (645 of 208,073) enter CISA's exploited catalogue within 90 days. Patching by CVSS >= 9 flags 12.2% of CVEs and catches 40.9% of them; CVSS >= 7 flags 49.9%, far above capacity.
+- **Solution:** an engine that scores each new CVE and gives the lead a top-20 list every Monday, with a dashboard that tracks it against the CVSS ordering.
+- **Expected result:** the list catches more exploited CVEs than CVSS alone; if not, the lead keeps CVSS and no model is deployed.
+
 ## 1. Dataset
 
 | Field | Answer |
@@ -172,7 +179,7 @@ Each row places the brief at the highest level it reaches and points to the evid
 | Problem framing | Merit | Organisation, department and stakeholder described (2.1). The decision, its constraints and the alternatives to a data solution, measured on the window, are explicit (2.2) | Distinction asks to place the problem in the organisation's strategy and to say who else is affected. The infrastructure teams, who receive the urgent queue, are mentioned but their workload is not analysed |
 | Hypotheses and KPIs | Merit, close to Distinction | Four hypotheses with metric, test and consequence either way (2.3), prioritised by value. Five KPIs tied to the hypotheses, with formula, grain and comparison dimension; the trade-off between K1 and K3 is explained (2.4) | Numeric targets are not set yet: they depend on the CVSS baseline on the test period and are fixed in the modelling notebook |
 | Solution and architecture | Merit | Solution type chosen against alternatives (3.1). Inputs, logic and outputs are concrete; all layers, refresh, ownership, storage, format changes and four risks with mitigations are stated (3.2) | Distinction asks for the design to be justified against alternatives layer by layer and for privacy, legal and ethical implications. Licences and the absence of personal data are stated (1, 2.2), but the choices of dashboard and storage are not compared with alternatives |
-| Communication | Merit | Structured document with a dataset card, an architecture diagram, sources cited in APA and the NVD notice. The text is written for a stakeholder without a data background, and every number comes from the measured data of section 1 | One page a manager could act on is missing: the brief does not have a short executive summary at the top |
+| Communication | Merit, close to Distinction | Structured document with a short executive summary at the top, a dataset card, an architecture diagram, sources cited in APA and the NVD notice. The text is written for a stakeholder without a data background, and every number comes from the measured data of section 1 | The summary is four lines, not a full page a manager could act on alone. The brief is still above 1,500 words; it is trimmed in the adaptation branch |
 
 **Open points carried to the modelling notebook:** the prediction moment, the use of EPSS (dated snapshots or excluded), and the extraction of vendor and product from the NVD configurations.
 
