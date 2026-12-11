@@ -47,9 +47,47 @@ Constraints:
 - **Delayed labels:** whether a CVE enters KEV within 90 days is only known 90 days later, so recent CVEs cannot be evaluated yet.
 - **Impact of errors:** a missed exploited CVE leaves systems exposed, and a false alarm wastes scarce patching capacity. The list supports the decision and does not replace the analyst's judgement. The data are public vulnerability records and contain no personal data.
 
-Alternatives to a data solution, measured on the modelling window: patching by CVSS >= 9 flags 12.2% of CVEs and catches 40.9% of the exploited ones; patching by CVSS >= 7 catches 88.1% but flags 49.9% of all CVEs, far above the team's capacity. Patching everything is not possible. Manual triage of vendor advisories is the other option, but it does not scale to about 25,000 new CVEs a year.
+Alternatives to a data solution, measured on the modelling window: patching by CVSS >= 9 flags 12.2% of CVEs and catches 40.9% of the exploited ones; patching by CVSS >= 7 catches 88.1% but flags 49.9% of all CVEs, far above the team's capacity. Patching everything is not possible. Manual triage of vendor advisories is the other option, but it does not scale to about 50,000 new CVEs a year (49,972 in 2025).
 
 ### 2.3 Hypotheses
+
+Evaluation metric for H1 and H4: **recall@20**, the share of the CVEs that enter KEV within 90 days that appear among the 20 highest-ranked CVEs of their publication week. Hypotheses are listed by priority: H1 decides whether a model is needed at all, H3 and H2 decide what the lead looks at, and H4 decides how often the model must be maintained.
+
+| | |
+|---|---|
+| **H1** | *Statement*: ranking by CVSS alone orders the exploited CVEs poorly, and adding CWE, number of references and description length raises recall@20. |
+| Metric | Mean weekly recall@20 over the test year, for a CVSS-only ranking (ties broken at random) against a model that also uses those features. |
+| Expected direction | The model is clearly higher than CVSS alone. |
+| How you test it | Time-based split (train on earlier years, test on the last year of the window); bar chart of recall@20 per ranking with the spread across weeks. |
+| If true → | The lead uses the model's list instead of sorting by CVSS. |
+| If false → | The lead keeps the CVSS ordering plus simple rules and no model is deployed. |
+
+| | |
+|---|---|
+| **H2** | *Statement*: exploited CVEs are concentrated in a small number of vendors. |
+| Metric | Share of positives held by the ten vendors with most positives in the training years, against the share of all CVEs those vendors hold, measured in the test year. |
+| Expected direction | The ten vendors hold a much larger share of positives (over 40%) than of all CVEs (under 15%). |
+| How you test it | Concentration (Lorenz) curve and a table of the top ten vendors; check that the same vendors still lead in the test year. |
+| If true → | The lead gives priority to new CVEs of those vendors and keeps their products under closer watch. |
+| If false → | Vendor is dropped as a priority signal and the lead does not prioritise by vendor. |
+
+| | |
+|---|---|
+| **H3** | *Statement*: some weakness types (CWE) have a much higher share of exploited CVEs than the rest. |
+| Metric | Positive rate per CWE, for CWEs with at least 200 CVEs in the window, against the overall 0.31%; reported as lift with a 95% confidence interval. |
+| Expected direction | A handful of CWEs reach several times the overall rate. |
+| How you test it | Table and bar chart of the CWEs with highest lift and their intervals; the same ranking recomputed on training years only and checked on the test year. |
+| If true → | The lead raises the priority of new CVEs of those weakness types. |
+| If false → | CWE is not used as a priority rule and its weight in the model is questioned. |
+
+| | |
+|---|---|
+| **H4** | *Statement*: the relation between CVE features and exploitation is stable enough that a model trained on past years still works the next year. |
+| Metric | Relative drop in recall@20 between cross-validation inside the training years and the following year. |
+| Expected direction | A moderate drop, below 20%. |
+| How you test it | Train up to year Y and test on Y+1 for each year with enough positives; line chart of recall@20 per test year. |
+| If true → | The model is retrained once a year. |
+| If false → | The model is retrained every quarter and its recall@20 is monitored week by week. |
 
 ### 2.4 KPIs
 
