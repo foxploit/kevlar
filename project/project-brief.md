@@ -139,6 +139,28 @@ flowchart LR
 | Analytics / engine | Scores each CVE with the model, filters by the stack configuration, ranks, and computes the CVSS-only ranking and the KPIs K1 to K5 | scikit-learn pipeline in `project/model.joblib`, weekly batch script | Weekly; model retrained as H4 decides |
 | Dashboard | Shows the top 20 list and the KPIs of both rankings in one page the lead opens on Monday | Static HTML generated with plotly | Weekly, after the engine |
 
+**Refresh and retraining.** The whole chain runs as one manual batch every Monday morning, before the lead reviews the list; nothing runs in the background. The model is retrained according to H4: once a year if the relative drop in recall@20 is below 20%, and every quarter, with week-by-week monitoring of recall@20, if it is not.
+
+**Ownership.**
+
+| Who | Owns |
+|---|---|
+| Vulnerability management lead | The weekly list and the list size *k*; decides what enters the urgent queue |
+| Security team | The pipeline, the model and its retraining, and the stack configuration file, kept up to date from the company's inventory |
+
+**Where code and data live.** Code, notebooks, the saved model and the processed parquet are in the repository `foxploit/kevlar`, under `project/`. The raw downloads in `project/data/raw/` are ignored by git and rebuilt with `download_data.py`. The processed parquet and `project/model.joblib` are committed if each is under 50 MB, so that the notebooks run without downloading 232 MB. The `kevlar` package keeps cleaning and feature code in importable modules, because a pipeline saved with classes defined inside a notebook cannot be loaded by the batch script.
+
+**If a source changes format.** The consistency check fails, the batch stops without producing a list and the security team is warned. The previous list stays marked with its date, so the lead never reads an outdated list as a current one.
+
+**Main risks.**
+
+| Risk | Effect | Mitigation |
+|---|---|---|
+| NVD analyses CVEs late, so CVSS and CWE are empty when the list is built | The model scores CVEs with missing features and ranks them worse | The prediction moment is set in the modelling notebook by measuring how many fields are filled at each delay; missing values are handled inside the pipeline and reported on the dashboard |
+| Labels arrive 90 days late and some fields leak information from the future | Optimistic metrics that do not hold in use | Time-based split, features limited to those known at the prediction moment, KPIs computed only on CVEs published at least 90 days ago, dated EPSS snapshots or EPSS excluded |
+| The model drifts: volume multiplied by 2.4 in 2026 and attackers change targets | Recall@20 falls without anyone noticing | K5 yearly stability, retraining as H4 decides, and recall@20 tracked on the dashboard |
+| The lead trusts the list too much | A CVE outside the top 20 is read as safe and an exploited one is left unpatched | The dashboard states the recall@20 of the model, and the list is presented as support for the analyst's judgement, with CVSS shown next to each CVE |
+
 ## 4. Self-check
 
 ## 5. References
