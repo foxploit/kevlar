@@ -107,6 +107,14 @@ K1 and K3 pull in opposite directions through the list size: a longer list raise
 
 ### 3.1 Solution type
 
+The main solution is an **analytical engine**, with a **management dashboard** as its output layer. The engine scores every newly published CVE and produces the list that the vulnerability management lead reviews each Monday; the dashboard shows that list and tracks the KPIs of section 2.4.
+
+- **Inputs:** the CVEs published in the previous week (NVD), their KEV status (CISA) and, if the dated snapshots remove the leakage, their EPSS score (FIRST). A configuration file lists the vendors and products of the company's stack. Only fields known at the prediction moment are used; that moment is fixed in the modelling notebook (see the leakage issues in section 1).
+- **Logic:** a model trained on the whole catalogue, with a time-based split, gives each CVE a score for how likely it is to enter KEV within 90 days. The CVEs are then filtered with the stack configuration and ranked by score. The CVSS-only ranking is kept as the reference. The model is built in the modelling notebook; here it is only a sketch.
+- **Outputs:** (1) a weekly list of the 20 highest-ranked CVEs for the urgent patching queue; (2) a dashboard with that list and the KPIs K1 to K5 for both rankings. Labels arrive 90 days late, so the KPIs are computed on CVEs published at least 90 days ago.
+
+A plain dashboard would show the data but would not rank the CVEs, which is the decision the lead takes. A decision support tool with a what-if layer (changing *k* or the vendor filter) was left out to keep the scope realistic for three deliverables.
+
 ### 3.2 Architecture
 
 ## 4. Self-check
