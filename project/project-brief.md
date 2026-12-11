@@ -31,11 +31,77 @@ Quality issues measured on the downloaded data:
 
 ### 2.1 Organisation, department and stakeholder
 
+- **Organisation:** a mid-size services company in Spain (about 500 employees) with a mixed infrastructure of Windows and Linux servers, workstations and network equipment. It has a security team of six people. The company is fictional but plausible; its software inventory is simulated (see 2.2).
+- **Department:** the vulnerability management team, two people inside the security team. They decide which newly published vulnerabilities are patched urgently and which wait for the normal patching cycle.
+- **Stakeholder:** the vulnerability management lead. They review the list every Monday morning and can change the urgent patching queue for that week. They cannot change the patching capacity of the infrastructure teams.
+
 ### 2.2 Decision to support
+
+With this, the vulnerability management lead will decide **which newly published CVEs enter the urgent patching queue each week**.
+
+Constraints:
+
+- **Capacity:** the team can push about 20 urgent CVEs per week for the company's software. This figure is an assumption of this project, not a measured one; it sets the list size *k* used to evaluate the model.
+- **No real inventory:** the company's software is not available. The model is trained on the whole catalogue and the list is filtered at deployment with a configuration file of vendors and products.
+- **Information at decision time:** only what is known when the CVE is published can be used (see the leakage issues in section 1).
+- **Delayed labels:** whether a CVE enters KEV within 90 days is only known 90 days later, so recent CVEs cannot be evaluated yet.
+- **Impact of errors:** a missed exploited CVE leaves systems exposed, and a false alarm wastes scarce patching capacity. The list supports the decision and does not replace the analyst's judgement. The data are public vulnerability records and contain no personal data.
+
+Alternatives to a data solution, measured on the modelling window: patching by CVSS >= 9 flags 12.2% of CVEs and catches 40.9% of the exploited ones; patching by CVSS >= 7 catches 88.1% but flags 49.9% of all CVEs, far above the team's capacity. Patching everything is not possible. Manual triage of vendor advisories is the other option, but it does not scale to about 50,000 new CVEs a year (49,972 in 2025).
 
 ### 2.3 Hypotheses
 
+Evaluation metric for H1 and H4: **pooled recall@20**, the share of the CVEs that enter KEV within 90 days that appear among the 20 highest-ranked CVEs of their publication week, counted over all weeks of the test period together (a single week has only about 2.6 positives). Hypotheses are listed by priority: H1 decides whether a model is needed at all, H3 and H2 decide what the lead looks at, and H4 decides how often the model must be maintained.
+
+| | |
+|---|---|
+| **H1** | *Statement*: ranking by CVSS alone orders the exploited CVEs poorly, and adding CWE, number of references and description length raises recall@20. |
+| Metric | Pooled recall@20 over the test year, for a CVSS-only ranking (ties broken at random) against a model that also uses those features. |
+| Expected direction | The model is clearly higher than CVSS alone. |
+| How you test it | Time-based split (train on earlier years, test on the last year of the window); bar chart of pooled recall@20 per ranking with a bootstrap interval over weeks. |
+| If true → | The lead uses the model's list instead of sorting by CVSS. |
+| If false → | The lead keeps the CVSS ordering plus simple rules and no model is deployed. |
+
+| | |
+|---|---|
+| **H2** | *Statement*: exploited CVEs are concentrated in a small number of vendors. |
+| Metric | Share of positives held by the ten vendors with most positives in the training years, against the share of all CVEs those vendors hold, measured in the test year. |
+| Expected direction | The ten vendors hold a much larger share of positives (over 40%) than of all CVEs (under 15%). |
+| How you test it | Concentration (Lorenz) curve and a table of the top ten vendors; check that the same vendors still lead in the test year. |
+| If true → | The lead gives priority to new CVEs of those vendors and keeps their products under closer watch. |
+| If false → | Vendor is dropped as a priority signal and the lead does not prioritise by vendor. |
+
+| | |
+|---|---|
+| **H3** | *Statement*: some weakness types (CWE) have a much higher share of exploited CVEs than the rest. |
+| Metric | Positive rate per CWE, for CWEs with at least 200 CVEs in the window, against the overall 0.31%; reported as lift with a 95% confidence interval. |
+| Expected direction | A handful of CWEs reach several times the overall rate. |
+| How you test it | Table and bar chart of the CWEs with highest lift and their intervals; the same ranking recomputed on training years only and checked on the test year. |
+| If true → | The lead raises the priority of new CVEs of those weakness types. |
+| If false → | CWE is not used as a priority rule and its weight in the model is questioned. |
+
+| | |
+|---|---|
+| **H4** | *Statement*: the relation between CVE features and exploitation is stable enough that a model trained on past years still works the next year. |
+| Metric | Relative drop in pooled recall@20 between cross-validation inside the training years and the following year. |
+| Expected direction | A moderate drop, below 20%. |
+| How you test it | Train up to year Y and test on Y+1 for each year with enough positives; line chart of pooled recall@20 per test year. |
+| If true → | The model is retrained once a year. |
+| If false → | The model is retrained every quarter and its recall@20 is monitored week by week. |
+
 ### 2.4 KPIs
+
+All KPIs are computed on the test period (the last year of the modelling window), once for a CVSS-only ranking and once for the model, so that every figure has a reference.
+
+| KPI | Definition and formula | Grain | Compared by | Target |
+|---|---|---|---|---|
+| **K1 Pooled recall@20** (H1) | Positives inside the weekly top 20, divided by all positives of the test period. | Test period, all weeks pooled | Ranking (CVSS, model) and test year; bootstrap interval over weeks | Above the CVSS ranking; figure fixed once the baseline is measured |
+| **K2 Patching load at 80% recall** (H1) | Smallest share of CVEs that must be flagged as urgent, ranking by score, to catch 80% of the positives. | Test period | Ranking (CVSS, model) | Well below the CVSS ranking. For scale, 20 CVEs a week is about 2% of the CVEs published |
+| **K3 Precision@20** | Positives inside the weekly top 20, divided by 20 times the number of weeks; false alarms per list are 20 minus the hits. | Weekly list, pooled | Ranking (CVSS, model) | Above the CVSS ranking. Ceiling of about 13%, because there are only about 2.6 positives a week |
+| **K4 PR-AUC** | Area under the precision-recall curve (average precision) over all CVEs of the period. | CVE | Model and test year | Above the CVSS ranking; chance level is the positive rate, 0.31% |
+| **K5 Yearly stability** (H4) | (Pooled recall@20 in cross-validation − pooled recall@20 in the next year) / pooled recall@20 in cross-validation. | Test year | Test year | Below 20% |
+
+K1 and K3 pull in opposite directions through the list size: a longer list raises recall and lowers precision, and K2 shows the extreme case where almost nothing is missed. The lead's real constraint is the 20-CVE capacity, so K1 is the main KPI, K3 shows what it costs in wasted effort, K2 translates the gap to the CVSS ordering into extra patching work, and K4 allows comparing models without choosing a list size. Numeric targets are set in the modelling notebook, once the CVSS baseline has been measured on the test period.
 
 ## 3. Solution design
 
@@ -46,3 +112,9 @@ Quality issues measured on the downloaded data:
 ## 4. Self-check
 
 ## 5. References
+
+- National Institute of Standards and Technology. (2026). *National Vulnerability Database, CVE API 2.0* [Data set]. https://nvd.nist.gov/developers/vulnerabilities
+- Cybersecurity and Infrastructure Security Agency. (2026). *Known Exploited Vulnerabilities Catalog* [Data set]. https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+- Forum of Incident Response and Security Teams. (2026). *Exploit Prediction Scoring System (EPSS)* [Data set]. https://www.first.org/epss/
+
+This product uses data from the NVD API but is not endorsed or certified by the NVD.
