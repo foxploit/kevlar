@@ -104,8 +104,8 @@ def main() -> None:
     print("rows x columns:", nvd.shape)
     print("unique cve_id:", nvd["cve_id"].nunique(), "| duplicated ids:", nvd["cve_id"].duplicated().sum())
     print("published range:", nvd["published"].min().date(), "->", nvd["published"].max().date())
-    print("\nCVEs per year of publication:")
-    print(nvd["published"].dt.year.value_counts().sort_index().to_string())
+    print("\nCVEs per year of publication (last 8 years):")
+    print(nvd["published"].dt.year.value_counts().sort_index().tail(8).to_string())
     print("\nvuln_status:")
     print(nvd["vuln_status"].value_counts(dropna=False).to_string())
 
@@ -116,59 +116,70 @@ def main() -> None:
     print((valid["cvss_version"].value_counts(dropna=False, normalize=True) * 100).round(2).to_string())
     print("\nnull share per column (valid CVEs, %):")
     print((valid.isna().mean() * 100).round(2).to_string())
-    print("\nshare of valid CVEs without any CVSS score, by publication year (%):")
-    no_cvss = valid["cvss_score"].isna().groupby(valid["published"].dt.year).mean() * 100
-    print(no_cvss.round(1).to_string())
     print("\nmemory of the loaded table (MB):", round(nvd.memory_usage(deep=True).sum() / 1e6, 1))
 
     title("CISA KEV")
     print("rows x columns:", kev.shape)
-    print("columns:", list(kev.columns))
     print("unique cveID:", kev["cveID"].nunique(), "| duplicated:", kev["cveID"].duplicated().sum())
     print("dateAdded range:", kev["dateAdded"].min().date(), "->", kev["dateAdded"].max().date())
     print("\nadded per year:")
     print(kev["dateAdded"].dt.year.value_counts().sort_index().to_string())
-    print("\nnull share per column (%):")
-    print((kev.isna().mean() * 100).round(2).to_string())
     if "knownRansomwareCampaignUse" in kev:
         print("\nknownRansomwareCampaignUse:")
         print(kev["knownRansomwareCampaignUse"].value_counts().to_string())
 
     title("EPSS")
-    print("rows x columns:", epss.shape, "| columns:", list(epss.columns))
-    print("unique cve:", epss["cve"].nunique(), "| nulls:", int(epss.isna().sum().sum()))
+    print("rows x columns:", epss.shape, "| unique cve:", epss["cve"].nunique(), "| nulls:", int(epss.isna().sum().sum()))
     print(epss[["epss", "percentile"]].describe().round(4).to_string())
 
     title("JOIN CHECKS")
     nvd_ids, kev_ids, epss_ids = set(nvd["cve_id"]), set(kev["cveID"]), set(epss["cve"])
-    print("KEV ids found in NVD:", len(kev_ids & nvd_ids), "of", len(kev_ids))
-    print("KEV ids NOT in NVD:", sorted(kev_ids - nvd_ids)[:10])
-    print("NVD ids found in EPSS:", len(nvd_ids & epss_ids), "of", len(nvd_ids))
     valid_ids = set(valid["cve_id"])
+    print("KEV ids found in NVD:", len(kev_ids & nvd_ids), "of", len(kev_ids))
+    print("NVD ids found in EPSS:", len(nvd_ids & epss_ids), "of", len(nvd_ids))
     print("valid (non-rejected) NVD ids found in EPSS:", len(valid_ids & epss_ids), "of", len(valid_ids))
 
-    title(f"TARGET CANDIDATE (added to KEV within {HORIZON_DAYS} days of publication)")
+    title(f"TARGET: enters KEV on or before {HORIZON_DAYS} days after NVD publication")
     df = nvd.merge(kev[["cveID", "dateAdded"]], left_on="cve_id", right_on="cveID", how="left")
     df["in_kev"] = df["dateAdded"].notna()
     df["days_to_kev"] = (df["dateAdded"] - df["published"]).dt.days
-    print("CVEs in KEV (any time):", int(df["in_kev"].sum()), f"({df['in_kev'].mean() * 100:.3f}% of all NVD)")
+    # NaN (not in KEV) compares False, negative days (already in KEV at publication) are positives.
+    df["target"] = df["days_to_kev"] <= HORIZON_DAYS
+
+    kev_start = kev["dateAdded"].min()
+    downloaded = pd.Timestamp(manifest["nvd"]["downloaded_at"])
+    cutoff = downloaded - pd.DateOffset(days=HORIZON_DAYS)
+    print(f"KEV starts: {kev_start.date()} | cutoff (download - {HORIZON_DAYS} days): {cutoff.date()}")
+
+    print("\nKEV CVEs (any time):", int(df["in_kev"].sum()), f"({df['in_kev'].mean() * 100:.3f}% of all NVD)")
     print("days from NVD publication to KEV addition, among KEV CVEs:")
     print(df.loc[df["in_kev"], "days_to_kev"].describe().round(1).to_string())
     print("KEV added BEFORE NVD publication (negative days):", int((df["days_to_kev"] < 0).sum()))
     for d in (30, 90, 180, 365):
-        share = df.loc[df["in_kev"], "days_to_kev"].between(0, d).mean() * 100
-        print(f"  KEV CVEs added within {d} days of publication: {share:.1f}%")
+        share = (df.loc[df["in_kev"], "days_to_kev"] <= d).mean() * 100
+        print(f"  KEV CVEs with days_to_kev <= {d}: {share:.1f}%")
 
-    cutoff = pd.Timestamp(manifest["nvd"]["downloaded_at"]) - pd.Timedelta(days=HORIZON_DAYS)
-    mature = df[(df["published"] <= cutoff) & ~df["vuln_status"].eq("Rejected")].copy()
-    mature["target"] = mature["days_to_kev"].between(0, HORIZON_DAYS)
-    print(f"\nlabelable CVEs (published <= {cutoff.date()}, not rejected): {len(mature)}")
-    print(f"positives within {HORIZON_DAYS} days: {int(mature['target'].sum())} ({mature['target'].mean() * 100:.3f}%)")
-    print("\npositive rate and count by publication year:")
-    by_year = mature.groupby(mature["published"].dt.year)["target"].agg(["sum", "mean", "size"])
+    window = df[(df["published"] >= kev_start) & (df["published"] <= cutoff) & ~df["vuln_status"].eq("Rejected")].copy()
+    pos = window["target"]
+    print(f"\nMODELLING WINDOW: published {kev_start.date()} -> {cutoff.date()}, non-rejected")
+    print(f"rows: {len(window)}")
+    print(f"positives: {int(pos.sum())} ({pos.mean() * 100:.3f}%), about 1 in {round(1 / pos.mean())}")
+    print("  already in KEV at publication (days < 0):", int((window["days_to_kev"] < 0).sum()))
+    print(f"  added 0..{HORIZON_DAYS} days after publication:", int(window["days_to_kev"].between(0, HORIZON_DAYS).sum()))
+    print("positives with no CVSS score:", int((pos & window["cvss_score"].isna()).sum()))
+
+    print("\nwindow by publication year (positives, rate %, rows):")
+    by_year = window.groupby(window["published"].dt.year)["target"].agg(["sum", "mean", "size"])
     by_year["mean"] = (by_year["mean"] * 100).round(3)
     by_year.columns = ["positives", "rate_%", "cves"]
     print(by_year.to_string())
+
+    print("\nTODAY'S RULE as baseline (patch everything with CVSS >= threshold), on the window:")
+    for thr in (9.0, 7.0):
+        flagged = window["cvss_score"] >= thr
+        precision = window.loc[flagged, "target"].mean() * 100
+        recall = flagged[pos].mean() * 100
+        print(f"  CVSS >= {thr}: flags {flagged.mean() * 100:.1f}% of CVEs, precision {precision:.2f}%, recall {recall:.1f}%")
 
 
 if __name__ == "__main__":
