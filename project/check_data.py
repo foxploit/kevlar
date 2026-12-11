@@ -71,7 +71,7 @@ def check(condition: bool, good: str, bad: str, level=fail) -> bool:
 
 
 class Progress:
-    """Progress line: pwntools spinner when available, quiet otherwise."""
+    """Progress line: pwntools spinner when available, one summary line otherwise."""
 
     def __init__(self, name: str) -> None:
         self._p = _log.progress(name) if _log is not None else None
@@ -153,7 +153,7 @@ def check_kev(manifest: dict) -> set[str]:
     check(nulls == 0, "all dateAdded parse", f"unparseable dateAdded: {nulls}")
     if nulls < len(dates):
         ok(f"dateAdded range {dates.min().date()} -> {dates.max().date()}")
-        future = int((dates > pd.Timestamp.now(tz='UTC')).sum())
+        future = int((dates > pd.Timestamp.now(tz="UTC")).sum())
         check(future == 0, "no dateAdded in the future", f"{future} entries with dateAdded in the future")
     return set(i for i in ids if i)
 
@@ -255,13 +255,15 @@ def check_nvd(manifest: dict) -> dict[str, str | None]:
 
     unique = len(published)
     dups = stored - unique
-    gap = total - unique
-    if stored == total:
-        ok(f"{stored} CVEs stored = {total} announced")
-    elif 0 <= gap <= 500:
-        warn(f"{unique} unique vs {total} announced (gap {gap}): NVD changes while paginating, small gaps are normal")
+    gap = total - unique  # positive: CVEs missing; negative: more than announced
+    if gap == 0:
+        ok(f"{unique} unique CVEs = {total} announced")
+    elif gap < 0:
+        ok(f"{unique} unique CVEs, {-gap} more than the {total} announced: NVD published CVEs while paginating")
+    elif gap <= 500:
+        warn(f"{unique} unique CVEs vs {total} announced ({gap} missing): rerun `download_data.py nvd` or accept the gap")
     else:
-        fail(f"{stored} stored, {unique} unique vs {total} announced (gap {gap})")
+        fail(f"{unique} unique CVEs vs {total} announced ({gap} missing)")
     check(dups == 0, "no duplicated CVEs across pages", f"duplicated CVEs across pages: {dups}", level=warn)
     bad_ids = [i for i in published if not CVE_RE.match(i)]
     check(not bad_ids, "all ids well formed", f"malformed ids: {len(bad_ids)} (e.g. {bad_ids[:3]})")
@@ -275,7 +277,7 @@ def check_nvd(manifest: dict) -> dict[str, str | None]:
         check(lag <= 14, f"newest CVE is {lag} days older than the download",
               f"newest CVE is {lag} days older than the download", level=warn)
     check(meta.get("complete") is True, "manifest says complete=true",
-          "manifest says complete=false (rerun the download to refresh it)", level=warn)
+          "manifest says complete=false: run `python project/download_data.py nvd` to refresh it", level=warn)
     return published
 
 
