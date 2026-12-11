@@ -51,14 +51,14 @@ Alternatives to a data solution, measured on the modelling window: patching by C
 
 ### 2.3 Hypotheses
 
-Evaluation metric for H1 and H4: **recall@20**, the share of the CVEs that enter KEV within 90 days that appear among the 20 highest-ranked CVEs of their publication week. Hypotheses are listed by priority: H1 decides whether a model is needed at all, H3 and H2 decide what the lead looks at, and H4 decides how often the model must be maintained.
+Evaluation metric for H1 and H4: **pooled recall@20**, the share of the CVEs that enter KEV within 90 days that appear among the 20 highest-ranked CVEs of their publication week, counted over all weeks of the test period together (a single week has only about 2.6 positives). Hypotheses are listed by priority: H1 decides whether a model is needed at all, H3 and H2 decide what the lead looks at, and H4 decides how often the model must be maintained.
 
 | | |
 |---|---|
 | **H1** | *Statement*: ranking by CVSS alone orders the exploited CVEs poorly, and adding CWE, number of references and description length raises recall@20. |
-| Metric | Mean weekly recall@20 over the test year, for a CVSS-only ranking (ties broken at random) against a model that also uses those features. |
+| Metric | Pooled recall@20 over the test year, for a CVSS-only ranking (ties broken at random) against a model that also uses those features. |
 | Expected direction | The model is clearly higher than CVSS alone. |
-| How you test it | Time-based split (train on earlier years, test on the last year of the window); bar chart of recall@20 per ranking with the spread across weeks. |
+| How you test it | Time-based split (train on earlier years, test on the last year of the window); bar chart of pooled recall@20 per ranking with a bootstrap interval over weeks. |
 | If true → | The lead uses the model's list instead of sorting by CVSS. |
 | If false → | The lead keeps the CVSS ordering plus simple rules and no model is deployed. |
 
@@ -83,13 +83,25 @@ Evaluation metric for H1 and H4: **recall@20**, the share of the CVEs that enter
 | | |
 |---|---|
 | **H4** | *Statement*: the relation between CVE features and exploitation is stable enough that a model trained on past years still works the next year. |
-| Metric | Relative drop in recall@20 between cross-validation inside the training years and the following year. |
+| Metric | Relative drop in pooled recall@20 between cross-validation inside the training years and the following year. |
 | Expected direction | A moderate drop, below 20%. |
-| How you test it | Train up to year Y and test on Y+1 for each year with enough positives; line chart of recall@20 per test year. |
+| How you test it | Train up to year Y and test on Y+1 for each year with enough positives; line chart of pooled recall@20 per test year. |
 | If true → | The model is retrained once a year. |
 | If false → | The model is retrained every quarter and its recall@20 is monitored week by week. |
 
 ### 2.4 KPIs
+
+All KPIs are computed on the test period (the last year of the modelling window), once for a CVSS-only ranking and once for the model, so that every figure has a reference.
+
+| KPI | Definition and formula | Grain | Compared by | Target |
+|---|---|---|---|---|
+| **K1 Pooled recall@20** (H1) | Positives inside the weekly top 20, divided by all positives of the test period. | Test period, all weeks pooled | Ranking (CVSS, model) and test year; bootstrap interval over weeks | Above the CVSS ranking; figure fixed once the baseline is measured |
+| **K2 Patching load at 80% recall** (H1) | Smallest share of CVEs that must be flagged as urgent, ranking by score, to catch 80% of the positives. | Test period | Ranking (CVSS, model) | Well below the CVSS ranking. For scale, 20 CVEs a week is about 2% of the CVEs published |
+| **K3 Precision@20** | Positives inside the weekly top 20, divided by 20 times the number of weeks; false alarms per list are 20 minus the hits. | Weekly list, pooled | Ranking (CVSS, model) | Above the CVSS ranking. Ceiling of about 13%, because there are only about 2.6 positives a week |
+| **K4 PR-AUC** | Area under the precision-recall curve (average precision) over all CVEs of the period. | CVE | Model and test year | Above the CVSS ranking; chance level is the positive rate, 0.31% |
+| **K5 Yearly stability** (H4) | (Pooled recall@20 in cross-validation − pooled recall@20 in the next year) / pooled recall@20 in cross-validation. | Test year | Test year | Below 20% |
+
+K1 and K3 pull in opposite directions through the list size: a longer list raises recall and lowers precision, and K2 shows the extreme case where almost nothing is missed. The lead's real constraint is the 20-CVE capacity, so K1 is the main KPI, K3 shows what it costs in wasted effort, K2 translates the gap to the CVSS ordering into extra patching work, and K4 allows comparing models without choosing a list size. Numeric targets are set in the modelling notebook, once the CVSS baseline has been measured on the test period.
 
 ## 3. Solution design
 
