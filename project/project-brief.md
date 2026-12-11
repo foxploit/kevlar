@@ -163,6 +163,18 @@ flowchart LR
 
 ## 4. Self-check
 
+Each row places the brief at the highest level it reaches and points to the evidence. Where Distinction is not reached, the gap is stated.
+
+| Criterion | Level | Evidence | Gap to the next level |
+|---|---|---|---|
+| Dataset | Merit | Eligible open dataset with a complete card and licences cited for the three sources (section 1). Quality issues are quantified (imbalance, missing values, leakage, volume shift) and a second source (EPSS) is already joined with KEV and NVD | Distinction asks for the limits of the data and their effect on the decision. Leakage and the volume shift are covered; the coverage bias of KEV (a catalogue of exploitation that has been observed and reported, not of all exploitation) is not discussed yet |
+| Problem framing | Merit | Organisation, department and stakeholder described (2.1). The decision, its constraints and the alternatives to a data solution, measured on the window, are explicit (2.2) | Distinction asks to place the problem in the organisation's strategy and to say who else is affected. The infrastructure teams, who receive the urgent queue, are mentioned but their workload is not analysed |
+| Hypotheses and KPIs | Merit, close to Distinction | Four hypotheses with metric, test and consequence either way (2.3), prioritised by value. Five KPIs tied to the hypotheses, with formula, grain and comparison dimension; the trade-off between K1 and K3 is explained (2.4) | Numeric targets are not set yet: they depend on the CVSS baseline on the test period and are fixed in the modelling notebook |
+| Solution and architecture | Merit | Solution type chosen against alternatives (3.1). Inputs, logic and outputs are concrete; all layers, refresh, ownership, storage, format changes and four risks with mitigations are stated (3.2) | Distinction asks for the design to be justified against alternatives layer by layer and for privacy, legal and ethical implications. Licences and the absence of personal data are stated (1, 2.2), but the choices of dashboard and storage are not compared with alternatives |
+| Communication | Merit | Structured document with a dataset card, an architecture diagram, sources cited in APA and the NVD notice. The text is written for a stakeholder without a data background, and every number comes from the measured data of section 1 | One page a manager could act on is missing: the brief does not have a short executive summary at the top |
+
+**Open points carried to the modelling notebook:** the prediction moment, the use of EPSS (dated snapshots or excluded), the extraction of vendor and product from the NVD configurations, and how K1 treats the 219 positives that were already in KEV at publication.
+
 ## 5. References
 
 - National Institute of Standards and Technology. (2026). *National Vulnerability Database, CVE API 2.0* [Data set]. https://nvd.nist.gov/developers/vulnerabilities
