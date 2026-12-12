@@ -224,3 +224,5 @@ __marimo__/
 
 # Raw data (downloaded by project/download_data.py)
 project/data/raw/
+
+project/data/*.parquet
