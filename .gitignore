@@ -226,3 +226,4 @@ __marimo__/
 project/data/raw/
 
 project/data/*.parquet
+!project/data/processed.parquet
