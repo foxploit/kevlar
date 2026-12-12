@@ -13,6 +13,10 @@ after publication (for example the ADP containers). Here "supplied by the CNA" i
 the source of the metric, weakness or reference must equal the CVE's own sourceIdentifier.
 When NVD itself is the sourceIdentifier there is no CNA, so those fields stay empty.
 
+References: n_refs_total counts every source and LEAKS the label (every CVE in KEV carries a
+link to the catalogue, added after it enters). It is kept for the audit only. The feature is
+n_refs_cna: the CNA's own references, without links to KEV.
+
 Caveat, as in measure_fields.py: the raw data is one snapshot, so a CNA that edited its record
 after publication shows the edited value.
 """
@@ -29,6 +33,7 @@ from measure_fields import (
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "data" / "cna_fields.parquet"
+KEV_LINK = "known-exploited-vulnerabilities"  # part of the URL of CISA's KEV catalogue
 
 
 def _cvss(metrics: dict, cna: str | None) -> tuple[str | None, float | None, bool]:
@@ -83,8 +88,13 @@ def build_cna_fields() -> pd.DataFrame:
                     "cna_cvss_score": score,
                     "cna_cwe_first": cwes[0] if cwes else None,
                     "cna_n_cwes": len(cwes),
-                    "n_refs_total": len(refs),
+                    "n_refs_total": len(refs),  # audit only, never a feature
+                    "n_refs_cna": sum(
+                        bool(cna) and r.get("source") == cna and KEV_LINK not in r.get("url", "").lower()
+                        for r in refs
+                    ),
                     "n_refs_nvd": sum(r.get("source") == NVD_SOURCE for r in refs),
+                    "has_kev_link": any(KEV_LINK in r.get("url", "").lower() for r in refs),  # audit only
                     "desc_len": len(en[0]) if en else 0,
                     "cvss_third_party": cvss_3p,  # audit only: added by someone other than the CNA or NVD
                     "cwe_third_party": cwe_3p,  # audit only
@@ -140,8 +150,10 @@ def main() -> None:
     print(window["cna_cvss_version"].value_counts(dropna=False).to_string())
     print("\nCNA CWE, top 8 (window):")
     print(window["cna_cwe_first"].value_counts(dropna=False).head(8).to_string())
-    print("\nReferences: total vs added by NVD (window)")
-    print(window[["n_refs_total", "n_refs_nvd", "desc_len"]].describe().round(1).to_string())
+    print("\nReferences: total, added by NVD and from the CNA (window)")
+    print(window[["n_refs_total", "n_refs_nvd", "n_refs_cna", "desc_len"]].describe().round(1).to_string())
+    print("\nMean references, positives vs negatives (window)")
+    print(window.groupby("positive")[["n_refs_total", "n_refs_cna"]].mean().round(2).to_string())
 
 
 if __name__ == "__main__":
