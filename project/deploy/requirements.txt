@@ -1,0 +1,2 @@
+httpx2   # test client used by check_api.py (needed by Starlette 1.10)
+uvicorn  # runs api.py

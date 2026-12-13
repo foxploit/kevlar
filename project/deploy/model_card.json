@@ -1,0 +1,28 @@
+{
+  "name": "kevlar-random-forest-weekly-top20",
+  "what": "random forest predicting whether a CVE enters CISA's KEV catalogue within 90 days of its NVD publication, per CVE; the vulnerability lead reads the weekly top 20",
+  "trained_on": "2021-11-03 to 2025-06-13",
+  "inputs": [
+    "cna_cvss_score",
+    "cna_n_cwes",
+    "n_refs_cna",
+    "desc_len",
+    "vendor",
+    "cna_cvss_version",
+    "cna_cwe_first"
+  ],
+  "test_score": {
+    "model": 0.0986,
+    "todays_rule": 0.1843
+  },
+  "metric": "K1 recall@20 on the test year (share of urgent CVEs in the weekly top 20)",
+  "threshold": 0.0112,
+  "positive": "True",
+  "positive_meaning": "enters KEV within 90 days of its NVD publication date",
+  "versions": {
+    "python": "3.14.10",
+    "scikit-learn": "1.10.0",
+    "pandas": "3.1.2",
+    "numpy": "2.5.5"
+  }
+}
