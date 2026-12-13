@@ -16,8 +16,9 @@
     "todays_rule": 0.1843
   },
   "metric": "K1 recall@20 on the test year (share of urgent CVEs in the weekly top 20)",
-  "threshold": null,
-  "positive": "enters KEV within 90 days of its NVD publication date",
+  "threshold": 0.0112,
+  "positive": "True",
+  "positive_meaning": "enters KEV within 90 days of its NVD publication date",
   "versions": {
     "python": "3.14.10",
     "scikit-learn": "1.10.0",
