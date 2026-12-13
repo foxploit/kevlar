@@ -2,7 +2,7 @@
 
 ## 0. Summary
 
-TODO (written last): who uses the model, through which route, how often, what it costs to run, the main limit.
+Kevlar's random forest predicts which newly published CVEs should enter a 500-employee company's weekly urgent-patching queue. The vulnerability management lead uses it every Monday via a batch job (`serving.py`) that scores the week's CVEs into `answers.csv`, with a REST API (`api.py`) available for one-off checks between runs. On held-out test data the model does not beat the current CVSS-based rule (K1 recall@20: 0.0986 vs 0.1843), so the deployment shows the model's score alongside CVSS rather than replacing it — CVSS stays the decision rule, and the model is a secondary signal the lead can weigh in. Running it costs close to $0/month on Google Cloud Run's free tier at this traffic level (section 6). Its main limit: an unseen publisher is never flagged urgent by default, which could hide a genuinely urgent CVE from an unfamiliar vendor (section 8).
 
 ## 1. Who uses it, when, and through which route
 
@@ -115,22 +115,59 @@ The batch job and the API give the notebook's probability and queue flag for all
 
 **Regulation.** The inputs are public vulnerability data, so the main data-protection exposure is the access log. If the service ran for a real company, the stack file of vendors and products (section 3 of the brief) would reveal that company's software; it must stay inside its network and, if hosted, in an EU region. Whether sector rules (for example NIS2 or the Spanish ENS) apply to the organisation's vulnerability process has not been assessed here.
 
+**Data stability check.** Two assumptions behind `vendor` and `desc_len` (section 2) were confirmed against live data on December 13, 2026: `vendor` (the `source_id` field) is a CNA contact address (e.g. `cve@mitre.org`, `psirt@cisco.com`), confirming it identifies the publishing CNA, not the software's manufacturer; and `desc_len` was checked against five CVEs queried live from the NVD API, all five matching the stored value exactly, which supports it being stable after publication and not a source of leakage.
+
 ## 6. Cloud and cost
 
-TODO: one provider and service per route, a monthly estimate from the provider's pricing calculator with its assumptions, and at least two providers compared.
+Both routes (the Monday batch and the between-run API) run the same container, so one service covers both. Traffic is low and bursty: a weekly batch of ~20-200 CVEs plus occasional single-CVE lookups, not a constant load. Two EU-region, managed-container options were priced, sized at 0.5 vCPU / 1 GB:
 
-| Route | Provider and service | Assumptions | € per month |
+| Route | Provider and service | Assumptions | $ per month |
 |---|---|---|---|
-| | | | |
+| Batch + API | Google Cloud Run, `europe-west1` (Belgium) | Request-based billing (bills only while handling a request); $0.000024/vCPU-s, $0.0000025/GiB-s, $0.40/million requests; 180,000 vCPU-s, 360,000 GiB-s and 2M requests free per month (Google Cloud, Cloud Run pricing, checked December 2026) | **~$0** (this workload's usage falls inside the monthly free tier) |
+| Batch + API | AWS ECS on Fargate, `eu-west-1` (Ireland) | On-demand, x86, task runs 24/7 regardless of traffic: $0.04048/vCPU-hr + $0.004445/GB-hr, 730 h/month; plus one Application Load Balancer at $0.0252/hr (~$18.40/month) and a small LCU charge for low traffic (AWS, Fargate and ELB pricing pages, checked December 2026) | (0.5 × 0.04048 + 1 × 0.004445) × 730 ≈ $17.99 compute + ~$18.40 ALB + ~$5-8 LCU ≈ **~$41-44** |
+
+**Choice: Google Cloud Run.** Fargate bills for the full month whether or not a request arrives, because a task must stay running; Cloud Run bills only the seconds a request is actually being handled, which fits a workload that is idle most of the week. The ALB that a public Fargate service needs also adds a fixed cost that Cloud Run, which provides HTTPS without a separate load balancer, does not have. At this traffic level Cloud Run's own estimate stays inside its free monthly allowance; Fargate's cost is close to fixed regardless of how little the API is actually called.
+
+**Note on AWS App Runner.** App Runner, AWS's closest equivalent to Cloud Run, closed to new customers on April 30, 2026 and is in maintenance; AWS's documented migration path for new container deployments is ECS Fargate, which is the AWS option compared above.
+
+Figures are list prices before any committed-use discount or free trial credit, and exclude outbound data transfer, which is small for JSON responses at this volume.
 
 ## 7. The architecture, updated
 
-TODO: the diagram of the brief redrawn with what now exists; real and planned parts marked.
+```mermaid
+flowchart TD
+    A["CVE publication feed<br/>(NVD / CNA)<br/>planned — not wired up live"]
+
+    A --> B["Weekly batch<br/>serving.py<br/>real — run manually from CSV"]
+    A --> C["REST API<br/>api.py<br/>real — runs with uvicorn, X-API-Key"]
+
+    B --> D["model.joblib<br/>random forest<br/>real — from project-evaluation.ipynb"]
+    C --> D
+
+    D --> E["urgent_queue + probability<br/>answer"]
+
+    E --> F["Vulnerability lead's Monday review<br/>real — manual, reads answers.csv"]
+    E --> G["Other tool (ticketing system, script)<br/>calling the API between runs<br/>planned — not built"]
+```
+
+Real and running today: `serving.py` (batch mode, invoked by hand on a CSV), `api.py` (the REST API, verified in section 4), and `model.joblib`. Planned, not built: an automated feed that triggers the Monday batch instead of a manual CSV run, and a real caller for the API (no ticketing system or script was wired up — section 4's proof calls the API directly). No app for people was built, as decided in section 1.
+
+This differs from the brief's original diagram in two ways: the brief did not distinguish batch from API as separate routes with separate triggers, and it assumed NVD data rather than CNA-only fields at publication time (the leakage fix from deliverable 1, carried through to this contract in section 2).
 
 ## 8. Limits and what the stakeholder should know
 
-TODO: when the answer must not be trusted, what happens if the service is down, what lesson 11 will have to monitor.
+**When the answer should not be trusted.** The model loses to CVSS on the held-out test year (K1 recall@20: 0.0986 vs 0.1843 for CVSS), so `urgent_queue` should not replace the CVSS-based process; it is a secondary signal at best, not a drop-in decision. It is weakest for two groups: CVEs from `mitre` (17 of 23 urgent CVEs were missed in validation) and CVEs from a publisher with no history in the training data — an unseen vendor is not refused, but scores very low by default (0.002, section 4), which could silently hide a genuinely urgent CVE from an unfamiliar vendor rather than flag it.
+
+**If the service goes down.** Neither route has a fallback: a failed batch run means no `answers.csv` for Monday's review, and a failed API call returns nothing for an in-between check. Because the model does not outperform CVSS, the stakeholder's safety net is that the CVSS-based process this model would supplement keeps working independently; it is not bypassed if the service is unavailable.
+
+**What lesson 11 should monitor.** Per-period and per-publisher error, not just an overall metric: the validation-to-test drop (recall@20 nearly halved) and the CVSS v4.0 share rising from 6.8% in training to 31.2% in test (deliverable 2) show the model's performance can shift between periods without warning. Tracking recall@20 broken out by publisher and by month would catch a repeat of that drift, and by CVSS version would catch a repeat of the version-distribution shift, before a full quarter goes by unmonitored.
+
+**Business decision.** Given the model does not beat CVSS on test, the deployment shows the model's `probability` and `urgent_queue` next to the existing CVSS score rather than replacing CVSS in the triage decision. The lead keeps using CVSS as the rule; the model is a secondary signal, consistent with the recommendation in section 9 (Part A) not to substitute it.
 
 ## 9. References
 
-TODO: every source used, in APA format (dataset, documentation, pricing pages).
+AWS. (2026). *AWS Fargate pricing*. Amazon Web Services. Retrieved December 2026.
+
+AWS. (2026). *Elastic Load Balancing pricing*. Amazon Web Services. Retrieved December 2026.
+
+Google Cloud. (2026). *Cloud Run pricing*. Google LLC. Retrieved December 2026.
