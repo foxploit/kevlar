@@ -227,3 +227,5 @@ project/data/raw/
 
 project/data/*.parquet
 !project/data/processed.parquet
+project/deploy/answers.csv
+project/deploy/app.py
