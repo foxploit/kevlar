@@ -21,26 +21,33 @@ import sklearn
 HERE = Path(__file__).resolve().parent  # works from any working directory
 PROJECT = HERE.parent  # your project/ folder
 
-# ============================================================ SETTINGS: fill these in
+# ============================================================ SETTINGS
 TASK = "classification"
 
+# The request: every field the CALLER sends, and its type.
 REQUEST = {
     "cve_id": str,  # identifies the CVE in the list; not a model input
-    "vendor": str,
+    "vendor": str,  # CNA that published the CVE
     "desc_len": int,
     "cna_cvss_score": float,
-    "cna_cvss_version": str,  # CHECK against the dtypes printed in the notebook (see below)
+    "cna_cvss_version": str,  # "3.1", "4.0", "none"...
     "cna_cwe_first": str,
     "cna_n_cwes": int,
     "n_refs_cna": int,
 }
 
-ALLOWED = {}  # `vendor` is a publisher name with thousands of values; unseen ones are handled by the model
-KEYS = []  # the caller sends every input: no lookup table
+# `vendor` has thousands of values; the model accepts unseen ones (they score low).
+ALLOWED = {}
 
-ANSWER = "urgent_queue"  # True = this CVE belongs in the week's urgent patching queue
+# The caller sends every input: no lookup table.
+KEYS = []
+
+# Fields that may be empty: many CVEs have no CNA score and the model handles it.
+OPTIONAL = ["cna_cvss_score"]
+
+ANSWER = "urgent_queue"  # True = the CVE belongs in the week's urgent patching queue
 UNIT = ""
-THRESHOLD = None  # the one in model_card.json: score of the 20th-best CVE in a typical week
+THRESHOLD = None  # None = the one in model_card.json (20th-best score in a typical week)
 
 API_KEY_ENV = "PROJECT_API_KEY"
 # ============================================================ end of SETTINGS
@@ -120,8 +127,20 @@ def prepare(requests: pd.DataFrame) -> pd.DataFrame:
             raise ValueError(
                 f"no lookup row for: {rows.loc[unknown, KEYS].to_dict('records')}"
             )
-    # TODO 7 (only if needed): compute here any input that is a simple function of the
-    #   request, the same way as in training, e.g. rows["is_weekend"] = rows["weekday"] >= 5
+
+    # Validation beyond types: refuse values the model was never meant to see.
+    rows["cna_cvss_score"] = pd.to_numeric(rows["cna_cvss_score"])  # None -> NaN
+    problems = []
+    score = rows["cna_cvss_score"]
+    if (score.notna() & ~score.between(0, 10)).any():
+        problems.append("cna_cvss_score must be between 0 and 10")
+    for col in ("desc_len", "cna_n_cwes", "n_refs_cna"):
+        if (rows[col] < 0).any():
+            problems.append(f"{col} must not be negative")
+    if (~rows["cna_cvss_version"].astype(str).str.fullmatch(r"none|\d\.\d")).any():
+        problems.append('cna_cvss_version must be "none" or look like "3.1"')
+    if problems:
+        raise ValueError("; ".join(problems))
     return rows[INPUTS]
 
 
@@ -130,8 +149,6 @@ def present(predicted):
     if TASK == "classification":
         threshold = THRESHOLD if THRESHOLD is not None else CARD.get("threshold") or 0.5
         return [bool(p >= threshold) for p in predicted]
-    # TODO 8: the business form of the number. Rounding up suits "how many to stock";
-    #   change it if yours is a price, a duration, a share...
     return [max(0, math.ceil(p)) for p in predicted]
 
 
