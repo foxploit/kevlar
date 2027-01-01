@@ -54,3 +54,14 @@ Python, scikit-learn, pandas, FastAPI, uvicorn. No GPU, no external services bey
 ## License
 
 MIT — see [LICENSE](./LICENSE).
+
+
+## POSIBLE IMPROVEMENTS:
+
+Implemented changes
+
+Added SHA-256 verification of project/model.joblib against the checksum in project/deploy/model_card.json before loading the model.
+Strengthened input validation in serving.py: required fields, numeric and finite values, whole-number counts, valid CVSS range, and a 500-row batch limit.
+Applied strict request types in the API and included the model checksum in /health.
+Added focused regression tests in project/deploy/test_kevlar.py.
+Pinned deployment dependencies and updated the deployment README with test instructions and model-integrity details.
